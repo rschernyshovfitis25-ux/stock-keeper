@@ -1,0 +1,59 @@
+From 37600e9f26bcfc2fdba8938d14995cecc94ee5af Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 21:24:06 +0200
+Subject: [PATCH 2/5] test(accounts): add unit tests for normalize_email
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../tests/unit/test_normalize_email.py        | 39 +++++++++++++++++++
+ 1 file changed, 39 insertions(+)
+ create mode 100644 src/backend/tests/unit/test_normalize_email.py
+
+diff --git a/src/backend/tests/unit/test_normalize_email.py b/src/backend/tests/unit/test_normalize_email.py
+new file mode 100644
+index 0000000..33dab89
+--- /dev/null
++++ b/src/backend/tests/unit/test_normalize_email.py
+@@ -0,0 +1,39 @@
++"""Unit-тести accounts.constants.normalize_email (TC-007, TC-008)."""
++import pytest
++
++from accounts.constants import normalize_email
++
++pytestmark = pytest.mark.unit
++
++
++class TestNormalizeEmail:
++    def test_should_lowercase_email_when_it_contains_uppercase_letters(self):
++        # Arrange
++        email = "Owner@Example.COM"
++        # Act
++        result = normalize_email(email)
++        # Assert
++        assert result == "owner@example.com"
++
++    def test_should_strip_whitespace_when_email_has_surrounding_spaces(self):
++        # Arrange
++        email = "  owner@example.com \t"
++        # Act
++        result = normalize_email(email)
++        # Assert
++        assert result == "owner@example.com"
++
++    def test_should_return_empty_string_when_email_is_blank(self):
++        # Arrange
++        email = "   "
++        # Act
++        result = normalize_email(email)
++        # Assert
++        assert result == ""
++
++    def test_should_raise_attribute_error_when_email_is_none(self):
++        # Arrange
++        email = None
++        # Act & Assert
++        with pytest.raises(AttributeError):
++            normalize_email(email)
+-- 
+2.43.0
+

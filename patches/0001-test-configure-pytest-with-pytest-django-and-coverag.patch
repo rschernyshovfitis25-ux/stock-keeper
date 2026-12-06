@@ -1,0 +1,53 @@
+From b379f86a279e5ff3b7c674af2f974856af613255 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 21:23:33 +0200
+Subject: [PATCH 1/5] test: configure pytest with pytest-django and coverage
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/pytest.ini             | 11 +++++++++++
+ src/backend/requirements-dev.txt   |  4 ++++
+ src/backend/tests/__init__.py      |  0
+ src/backend/tests/unit/__init__.py |  0
+ 4 files changed, 15 insertions(+)
+ create mode 100644 src/backend/pytest.ini
+ create mode 100644 src/backend/requirements-dev.txt
+ create mode 100644 src/backend/tests/__init__.py
+ create mode 100644 src/backend/tests/unit/__init__.py
+
+diff --git a/src/backend/pytest.ini b/src/backend/pytest.ini
+new file mode 100644
+index 0000000..e159f57
+--- /dev/null
++++ b/src/backend/pytest.ini
+@@ -0,0 +1,11 @@
++[pytest]
++DJANGO_SETTINGS_MODULE = config.settings
++testpaths = tests accounts/tests
++python_files = test_*.py
++python_functions = test_* should_*
++addopts = -ra --strict-markers
++markers =
++    unit: швидкі ізольовані тести без БД
++    integration: тести API з тестовою БД
++filterwarnings =
++    ignore::jwt.warnings.InsecureKeyLengthWarning
+diff --git a/src/backend/requirements-dev.txt b/src/backend/requirements-dev.txt
+new file mode 100644
+index 0000000..313925e
+--- /dev/null
++++ b/src/backend/requirements-dev.txt
+@@ -0,0 +1,4 @@
++-r requirements.txt
++pytest==8.3.4
++pytest-django==4.9.0
++pytest-cov==6.0.0
+diff --git a/src/backend/tests/__init__.py b/src/backend/tests/__init__.py
+new file mode 100644
+index 0000000..e69de29
+diff --git a/src/backend/tests/unit/__init__.py b/src/backend/tests/unit/__init__.py
+new file mode 100644
+index 0000000..e69de29
+-- 
+2.43.0
+

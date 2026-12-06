@@ -1,0 +1,114 @@
+From 1d686d6ac3f357f755e14b39f07359a2a1449ce0 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 21:24:06 +0200
+Subject: [PATCH 3/5] fix(config): accept true/yes/on in env_bool (found by
+ unit tests)
+
+DJANGO_DEBUG=true was silently treated as False. Adds unit tests for
+database_config, secret_key and env helpers.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/config/settings.py                |  8 ++-
+ .../tests/unit/test_settings_helpers.py       | 69 +++++++++++++++++++
+ 2 files changed, 76 insertions(+), 1 deletion(-)
+ create mode 100644 src/backend/tests/unit/test_settings_helpers.py
+
+diff --git a/src/backend/config/settings.py b/src/backend/config/settings.py
+index f028559..f02a4ac 100644
+--- a/src/backend/config/settings.py
++++ b/src/backend/config/settings.py
+@@ -12,8 +12,14 @@ def env(name, default=""):
+     return os.environ.get(name, default)
+ 
+ 
++TRUTHY_VALUES = {"1", "true", "yes", "on"}
++
++
+ def env_bool(name, default=False):
+-    return env(name, "1" if default else "0") == "1"
++    raw = env(name)
++    if not raw:
++        return default
++    return raw.strip().lower() in TRUTHY_VALUES
+ 
+ 
+ def env_list(name, default=""):
+diff --git a/src/backend/tests/unit/test_settings_helpers.py b/src/backend/tests/unit/test_settings_helpers.py
+new file mode 100644
+index 0000000..b0a385d
+--- /dev/null
++++ b/src/backend/tests/unit/test_settings_helpers.py
+@@ -0,0 +1,69 @@
++"""Unit-тести допоміжних функцій config/settings.py (TC-011, TC-012)."""
++import pytest
++
++from config import settings as cfg
++
++pytestmark = pytest.mark.unit
++
++
++class TestDatabaseConfig:
++    def test_should_use_sqlite_when_database_name_is_not_set(self, monkeypatch):
++        # Arrange
++        monkeypatch.delenv("DATABASE_NAME", raising=False)
++        # Act
++        db = cfg.database_config()
++        # Assert
++        assert db["ENGINE"] == "django.db.backends.sqlite3"
++
++    def test_should_use_postgresql_with_default_port_when_only_database_name_is_set(self, monkeypatch):
++        # Arrange
++        monkeypatch.setenv("DATABASE_NAME", "stockkeeper")
++        monkeypatch.delenv("DATABASE_PORT", raising=False)
++        # Act
++        db = cfg.database_config()
++        # Assert
++        assert (db["ENGINE"], db["NAME"], db["PORT"]) == ("django.db.backends.postgresql", "stockkeeper", "5432")
++
++
++class TestSecretKey:
++    def test_should_raise_runtime_error_when_secret_key_missing_in_production(self, monkeypatch):
++        # Arrange
++        monkeypatch.delenv("DJANGO_SECRET_KEY", raising=False)
++        # Act & Assert
++        with pytest.raises(RuntimeError):
++            cfg.secret_key(debug=False)
++
++    def test_should_return_dev_key_when_debug_and_secret_key_missing(self, monkeypatch):
++        # Arrange
++        monkeypatch.delenv("DJANGO_SECRET_KEY", raising=False)
++        # Act
++        key = cfg.secret_key(debug=True)
++        # Assert
++        assert key == cfg.DEV_SECRET_KEY
++
++
++class TestEnvHelpers:
++    def test_should_skip_empty_items_when_list_has_trailing_comma(self, monkeypatch):
++        # Arrange
++        monkeypatch.setenv("DJANGO_ALLOWED_HOSTS", "example.com,,api.example.com,")
++        # Act
++        hosts = cfg.env_list("DJANGO_ALLOWED_HOSTS")
++        # Assert
++        assert hosts == ["example.com", "api.example.com"]
++
++    @pytest.mark.parametrize("raw", ["1", "true", "True", "yes", "on"])
++    def test_should_return_true_when_bool_variable_has_truthy_value(self, monkeypatch, raw):
++        # Arrange
++        monkeypatch.setenv("DJANGO_DEBUG", raw)
++        # Act
++        result = cfg.env_bool("DJANGO_DEBUG", default=False)
++        # Assert
++        assert result is True
++
++    def test_should_return_default_when_bool_variable_is_not_set(self, monkeypatch):
++        # Arrange
++        monkeypatch.delenv("DJANGO_DEBUG", raising=False)
++        # Act
++        result = cfg.env_bool("DJANGO_DEBUG", default=True)
++        # Assert
++        assert result is True
+-- 
+2.43.0
+
