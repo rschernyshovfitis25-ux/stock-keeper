@@ -1,0 +1,117 @@
+From 25f24bbff51c1ce1e9dfb67379e76ad713b79ee4 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:28:13 +0200
+Subject: [PATCH 08/10] refactor(accounts): make registration atomic and handle
+ email race
+
+Business and owner are created in one transaction; IntegrityError on a
+concurrent duplicate email is mapped to 400 instead of 500 and no orphan
+Business row is left behind.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/services.py            | 37 ++++++++++++++-------
+ src/backend/accounts/tests/test_register.py | 10 ++++++
+ src/backend/accounts/views.py               |  7 ++--
+ 3 files changed, 40 insertions(+), 14 deletions(-)
+
+diff --git a/src/backend/accounts/services.py b/src/backend/accounts/services.py
+index 1967eef..5ae3810 100644
+--- a/src/backend/accounts/services.py
++++ b/src/backend/accounts/services.py
+@@ -1,19 +1,32 @@
+ """Бізнес-логіка облікових записів."""
++from django.db import IntegrityError, transaction
+ from rest_framework_simplejwt.tokens import RefreshToken
+ 
+ from .models import Business, Role, User
+ 
+ 
+-def register_business(business_name, email, password, full_name=""):
+-    """Створює бізнес-акаунт і його власника, повертає (user, tokens)."""
+-    business = Business.objects.create(name=business_name, owner_email=email)
+-    user = User.objects.create_user(
+-        email=email,
+-        password=password,
+-        full_name=full_name,
+-        business=business,
+-        role=Role.OWNER,
+-    )
++class EmailAlreadyRegistered(Exception):
++    """Email зайнято (зокрема при одночасних реєстраціях з тим самим email)."""
++
++
++def issue_tokens(user):
+     refresh = RefreshToken.for_user(user)
+-    tokens = {"access": str(refresh.access_token), "refresh": str(refresh)}
+-    return user, tokens
++    return {"access": str(refresh.access_token), "refresh": str(refresh)}
++
++
++def register_business(business_name, email, password, full_name=""):
++    """Атомарно створює бізнес-акаунт і його власника, повертає (user, tokens)."""
++    try:
++        with transaction.atomic():
++            business = Business.objects.create(name=business_name, owner_email=email)
++            user = User.objects.create_user(
++                email=email,
++                password=password,
++                full_name=full_name,
++                business=business,
++                role=Role.OWNER,
++            )
++    except IntegrityError as exc:
++        # перевірка в серіалізаторі не захищає від гонки двох одночасних запитів
++        raise EmailAlreadyRegistered from exc
++    return user, issue_tokens(user)
+diff --git a/src/backend/accounts/tests/test_register.py b/src/backend/accounts/tests/test_register.py
+index 1cc5d1c..a43e07c 100644
+--- a/src/backend/accounts/tests/test_register.py
++++ b/src/backend/accounts/tests/test_register.py
+@@ -1,4 +1,7 @@
+ """Тести US-001: критерії прийняття Given/When/Then з ЛР №2."""
++from unittest import mock
++
++from django.db import IntegrityError
+ from django.urls import reverse
+ from rest_framework.test import APITestCase
+ 
+@@ -54,3 +57,10 @@ class RegisterBusinessTests(APITestCase):
+                                 {"email": "owner@example.com", "password": "S3cure-pass!"}, format="json")
+         self.assertEqual(resp.status_code, 200)
+         self.assertIn("access", resp.data)
++
++    def test_race_on_email_leaves_no_orphan_business(self):
++        # імітуємо гонку: серіалізатор пропустив email, а БД відхилила дублікат
++        with mock.patch.object(User.objects, "create_user", side_effect=IntegrityError):
++            resp = self.client.post(self.url, self.payload(), format="json")
++        self.assertEqual(resp.status_code, 400)
++        self.assertEqual(Business.objects.count(), 0)
+diff --git a/src/backend/accounts/views.py b/src/backend/accounts/views.py
+index f143abb..c480fd0 100644
+--- a/src/backend/accounts/views.py
++++ b/src/backend/accounts/views.py
+@@ -4,7 +4,7 @@ from rest_framework.response import Response
+ from rest_framework.views import APIView
+ 
+ from .serializers import RegisterSerializer
+-from .services import register_business
++from .services import EmailAlreadyRegistered, register_business
+ 
+ 
+ class RegisterView(APIView):
+@@ -15,7 +15,10 @@ class RegisterView(APIView):
+     def post(self, request):
+         serializer = RegisterSerializer(data=request.data)
+         serializer.is_valid(raise_exception=True)
+-        user, tokens = register_business(**serializer.validated_data)
++        try:
++            user, tokens = register_business(**serializer.validated_data)
++        except EmailAlreadyRegistered:
++            return Response({"email": ["Цей email вже зареєстровано"]}, status=status.HTTP_400_BAD_REQUEST)
+         return Response(
+             {
+                 "user": {"id": str(user.id), "email": user.email, "role": user.role},
+-- 
+2.43.0
+

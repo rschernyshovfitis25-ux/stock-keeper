@@ -1,0 +1,41 @@
+From dc2be27b9b823d9cb1ecb7b3a2d72945b2fd5696 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:27:05 +0200
+Subject: [PATCH 03/10] feat(accounts): implement registration input validation
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/serializers.py | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+ create mode 100644 src/backend/accounts/serializers.py
+
+diff --git a/src/backend/accounts/serializers.py b/src/backend/accounts/serializers.py
+new file mode 100644
+index 0000000..8f291ff
+--- /dev/null
++++ b/src/backend/accounts/serializers.py
+@@ -0,0 +1,21 @@
++"""Серіалізатори API реєстрації (US-001)."""
++from rest_framework import serializers
++
++from .models import User
++
++
++class RegisterSerializer(serializers.Serializer):
++    business_name = serializers.CharField(max_length=200)
++    email = serializers.EmailField()
++    password = serializers.CharField(write_only=True)
++    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
++
++    def validate_email(self, value):
++        if User.objects.filter(email=value).exists():
++            raise serializers.ValidationError("Цей email вже зареєстровано")
++        return value
++
++    def validate_password(self, value):
++        if len(value) < 8:
++            raise serializers.ValidationError("Пароль має містити щонайменше 8 символів")
++        return value
+-- 
+2.43.0
+

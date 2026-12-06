@@ -1,0 +1,111 @@
+From 41c6c4e0b1ae593d18c8617455376a591559a705 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:27:15 +0200
+Subject: [PATCH 04/10] feat(accounts): add business registration service and
+ API endpoint
+
+POST /api/auth/register/ creates Business + owner User and returns JWT pair.
+Also exposes /api/auth/login/ and /api/auth/token/refresh/.
+
+Refs #1
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/services.py | 19 +++++++++++++++++++
+ src/backend/accounts/urls.py     | 10 ++++++++++
+ src/backend/accounts/views.py    | 26 ++++++++++++++++++++++++++
+ src/backend/config/urls.py       |  3 ++-
+ 4 files changed, 57 insertions(+), 1 deletion(-)
+ create mode 100644 src/backend/accounts/services.py
+ create mode 100644 src/backend/accounts/urls.py
+ create mode 100644 src/backend/accounts/views.py
+
+diff --git a/src/backend/accounts/services.py b/src/backend/accounts/services.py
+new file mode 100644
+index 0000000..1967eef
+--- /dev/null
++++ b/src/backend/accounts/services.py
+@@ -0,0 +1,19 @@
++"""Бізнес-логіка облікових записів."""
++from rest_framework_simplejwt.tokens import RefreshToken
++
++from .models import Business, Role, User
++
++
++def register_business(business_name, email, password, full_name=""):
++    """Створює бізнес-акаунт і його власника, повертає (user, tokens)."""
++    business = Business.objects.create(name=business_name, owner_email=email)
++    user = User.objects.create_user(
++        email=email,
++        password=password,
++        full_name=full_name,
++        business=business,
++        role=Role.OWNER,
++    )
++    refresh = RefreshToken.for_user(user)
++    tokens = {"access": str(refresh.access_token), "refresh": str(refresh)}
++    return user, tokens
+diff --git a/src/backend/accounts/urls.py b/src/backend/accounts/urls.py
+new file mode 100644
+index 0000000..7e67cf1
+--- /dev/null
++++ b/src/backend/accounts/urls.py
+@@ -0,0 +1,10 @@
++from django.urls import path
++from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
++
++from .views import RegisterView
++
++urlpatterns = [
++    path("register/", RegisterView.as_view(), name="auth-register"),
++    path("login/", TokenObtainPairView.as_view(), name="auth-login"),
++    path("token/refresh/", TokenRefreshView.as_view(), name="auth-token-refresh"),
++]
+diff --git a/src/backend/accounts/views.py b/src/backend/accounts/views.py
+new file mode 100644
+index 0000000..f143abb
+--- /dev/null
++++ b/src/backend/accounts/views.py
+@@ -0,0 +1,26 @@
++from rest_framework import status
++from rest_framework.permissions import AllowAny
++from rest_framework.response import Response
++from rest_framework.views import APIView
++
++from .serializers import RegisterSerializer
++from .services import register_business
++
++
++class RegisterView(APIView):
++    """POST /api/auth/register/ – реєстрація бізнес-акаунта (US-001, FR-001)."""
++
++    permission_classes = [AllowAny]
++
++    def post(self, request):
++        serializer = RegisterSerializer(data=request.data)
++        serializer.is_valid(raise_exception=True)
++        user, tokens = register_business(**serializer.validated_data)
++        return Response(
++            {
++                "user": {"id": str(user.id), "email": user.email, "role": user.role},
++                "business": {"id": str(user.business.id), "name": user.business.name},
++                "tokens": tokens,
++            },
++            status=status.HTTP_201_CREATED,
++        )
+diff --git a/src/backend/config/urls.py b/src/backend/config/urls.py
+index 083932c..9f3edc3 100644
+--- a/src/backend/config/urls.py
++++ b/src/backend/config/urls.py
+@@ -1,6 +1,7 @@
+ from django.contrib import admin
+-from django.urls import path
++from django.urls import include, path
+ 
+ urlpatterns = [
+     path("admin/", admin.site.urls),
++    path("api/auth/", include("accounts.urls")),
+ ]
+-- 
+2.43.0
+

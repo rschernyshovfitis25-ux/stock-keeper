@@ -1,0 +1,61 @@
+From 057cfb955462ac24e4835d282ed9cd23e5be95df Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:27:52 +0200
+Subject: [PATCH 06/10] fix(accounts): normalize email case to prevent
+ duplicate accounts
+
+Owner@Example.com and owner@example.com were registered as two accounts.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/models.py              | 1 +
+ src/backend/accounts/serializers.py         | 3 ++-
+ src/backend/accounts/tests/test_register.py | 6 ++++++
+ 3 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/src/backend/accounts/models.py b/src/backend/accounts/models.py
+index 1ca9e7c..b554b8c 100644
+--- a/src/backend/accounts/models.py
++++ b/src/backend/accounts/models.py
+@@ -33,6 +33,7 @@ class UserManager(BaseUserManager):
+     def create_user(self, email, password=None, **extra):
+         if not email:
+             raise ValueError("Email обов'язковий")
++        email = email.strip().lower()
+         user = self.model(email=email, **extra)
+         user.set_password(password)
+         user.save(using=self._db)
+diff --git a/src/backend/accounts/serializers.py b/src/backend/accounts/serializers.py
+index 8f291ff..47210b8 100644
+--- a/src/backend/accounts/serializers.py
++++ b/src/backend/accounts/serializers.py
+@@ -11,7 +11,8 @@ class RegisterSerializer(serializers.Serializer):
+     full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+ 
+     def validate_email(self, value):
+-        if User.objects.filter(email=value).exists():
++        value = value.strip().lower()
++        if User.objects.filter(email__iexact=value).exists():
+             raise serializers.ValidationError("Цей email вже зареєстровано")
+         return value
+ 
+diff --git a/src/backend/accounts/tests/test_register.py b/src/backend/accounts/tests/test_register.py
+index 8f1e3ef..33dffd5 100644
+--- a/src/backend/accounts/tests/test_register.py
++++ b/src/backend/accounts/tests/test_register.py
+@@ -32,6 +32,12 @@ class RegisterBusinessTests(APITestCase):
+         self.assertIn("email", resp.data)
+         self.assertEqual(Business.objects.count(), 1)
+ 
++    def test_duplicate_email_in_other_case_rejected(self):
++        self.client.post(self.url, self.payload(), format="json")
++        resp = self.client.post(self.url, self.payload(email="  Owner@Example.COM "), format="json")
++        self.assertEqual(resp.status_code, 400)
++        self.assertEqual(User.objects.count(), 1)
++
+     def test_short_password_rejected(self):
+         resp = self.client.post(self.url, self.payload(password="1234567"), format="json")
+         self.assertEqual(resp.status_code, 400)
+-- 
+2.43.0
+
