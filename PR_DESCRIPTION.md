@@ -1,34 +1,30 @@
-## feat(accounts): реєстрація бізнес-акаунта (US-001)
+## refactor: покращення якості коду модуля реєстрації (ЛР №7)
 
 ### Що зроблено
-Реалізовано User Story **US-001** «Як власник бізнесу, я хочу зареєструвати акаунт свого бізнесу за email та паролем, щоб почати вести облік товарів у системі».
-Додано каркас backend на Django + DRF, моделі `Business` і `User` (відповідно до Class Diagram з ЛР №5) та API реєстрації з видачею JWT.
+Рефакторинг коду US-001 за результатами ручного аналізу метрик і ШІ-аналізу. Зовнішня поведінка API не змінилась – усі 8 тестів проходять без змін.
 
 ### Зміни
-- `src/backend/config/` – налаштування Django: PostgreSQL через змінні оточення (SQLite локально), DRF, SimpleJWT (access 24 год – NFR-003), валідатори паролів, throttling.
-- `accounts/models.py` – `Business` (tenant), кастомний `User` із входом за email і роллю `Role` (OWNER / MANAGER / SELLER / ACCOUNTANT).
-- `accounts/serializers.py` – валідація: нормалізація email, перевірка дубліката без урахування регістру, валідатори паролів Django.
-- `accounts/services.py` – `register_business()`: атомарне створення бізнесу та власника, обробка гонки за email.
-- `accounts/views.py`, `accounts/urls.py` – `POST /api/auth/register/`, `POST /api/auth/login/`, `POST /api/auth/token/refresh/`.
-- `accounts/tests/test_register.py` – 8 тестів за критеріями прийняття US-001.
-- `src/backend/README.md` – інструкція запуску.
+- **DRY:** нормалізацію email винесено в `normalize_email()`, повідомлення про зайнятий email – у константу `EMAIL_ALREADY_REGISTERED` (`accounts/constants.py`).
+- **SRP:** `register_business()` тільки створює бізнес і власника; токени видає view, а відповідь формує `RegistrationResultSerializer`.
+- **Magic numbers / naming:** `max_length` 200/150 замінено константами; імпорт `validate_password` перейменовано на `django_validate_password`, щоб його не перекривав метод серіалізатора.
+- **settings.py:** функції `env()`, `env_bool()`, `env_list()`, `secret_key()`, `database_config()` з early return замість розгалужень на рівні модуля.
+
+### Метрики до / після
+| Метрика | До | Після |
+|---|---|---|
+| Дубльовані фрагменти (нормалізація email, текст помилки, max_length) | 4 | 0 |
+| Відповідальностей у `register_business()` | 3 | 2 |
+| Рядків у `RegisterView.post` | 15 | 9 |
+| SLOC `views.py` | 26 | 21 |
+| Звернень до `os.environ` у settings.py | 10 | 1 |
+| Розгалужень на рівні модуля settings.py (CC модуля) | 4 | 1 |
+| Максимальна CC функції/методу (radon) | 2 | 3 (`env_list`, `secret_key`) |
+| Проблеми зі зведеного списку аналізу | 7 | 1 (DIP для токенів свідомо залишено) |
+| flake8 | 0 зауважень | 0 зауважень |
 
 ### Як перевірити
 ```bash
 cd src/backend
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py test accounts          # очікується: Ran 8 tests ... OK
-python manage.py runserver
-curl -X POST http://127.0.0.1:8000/api/auth/register/ \
-  -H "Content-Type: application/json" \
-  -d '{"business_name":"Кава на розі","email":"owner@example.com","password":"S3cure-pass!"}'
+python manage.py test accounts      # Ran 8 tests ... OK
+pip install radon && radon cc -s accounts config
 ```
-1. Перша реєстрація → `201`, у відповіді `user.role = OWNER` і пара JWT.
-2. Повтор з `Owner@Example.com` → `400` «Цей email вже зареєстровано».
-3. Пароль `password` → `400` «Пароль надто відомий.»
-
-### Поза межами PR
-- Лист підтвердження email (FR-002, Should Have) – окремий Issue.
-
-Closes #1
