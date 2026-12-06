@@ -1,0 +1,88 @@
+From 3e2447e245eb039d6b96da14329e063fde65488a Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:42:33 +0200
+Subject: [PATCH 3/4] refactor(accounts): replace magic max_length numbers with
+ named constants
+
+Also rename the imported Django validate_password to django_validate_password
+so it is not shadowed by RegisterSerializer.validate_password.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/models.py      |  6 +++---
+ src/backend/accounts/serializers.py | 15 ++++++++++-----
+ 2 files changed, 13 insertions(+), 8 deletions(-)
+
+diff --git a/src/backend/accounts/models.py b/src/backend/accounts/models.py
+index b734d87..edbe122 100644
+--- a/src/backend/accounts/models.py
++++ b/src/backend/accounts/models.py
+@@ -4,14 +4,14 @@ import uuid
+ from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+ from django.db import models
+ 
+-from .constants import normalize_email
++from .constants import BUSINESS_NAME_MAX_LENGTH, FULL_NAME_MAX_LENGTH, normalize_email
+ 
+ 
+ class Business(models.Model):
+     """Бізнес-акаунт (tenant) – межа ізоляції даних різних клієнтів (NFR-004)."""
+ 
+     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+-    name = models.CharField("назва", max_length=200)
++    name = models.CharField("назва", max_length=BUSINESS_NAME_MAX_LENGTH)
+     owner_email = models.EmailField("email власника")
+     telegram_chat_id = models.CharField(max_length=64, blank=True)
+     created_at = models.DateTimeField(auto_now_add=True)
+@@ -52,7 +52,7 @@ class User(AbstractBaseUser, PermissionsMixin):
+ 
+     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+     email = models.EmailField("email", unique=True)
+-    full_name = models.CharField("ПІБ", max_length=150, blank=True)
++    full_name = models.CharField("ПІБ", max_length=FULL_NAME_MAX_LENGTH, blank=True)
+     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="users", null=True, blank=True)
+     role = models.CharField(max_length=20, choices=Role.choices, default=Role.SELLER)
+     is_active = models.BooleanField(default=True)
+diff --git a/src/backend/accounts/serializers.py b/src/backend/accounts/serializers.py
+index 9d7c36d..20214fc 100644
+--- a/src/backend/accounts/serializers.py
++++ b/src/backend/accounts/serializers.py
+@@ -1,17 +1,22 @@
+ """Серіалізатори API реєстрації (US-001)."""
+-from django.contrib.auth.password_validation import validate_password
++from django.contrib.auth.password_validation import validate_password as django_validate_password
+ from django.core.exceptions import ValidationError as DjangoValidationError
+ from rest_framework import serializers
+ 
+-from .constants import EMAIL_ALREADY_REGISTERED, normalize_email
++from .constants import (
++    BUSINESS_NAME_MAX_LENGTH,
++    EMAIL_ALREADY_REGISTERED,
++    FULL_NAME_MAX_LENGTH,
++    normalize_email,
++)
+ from .models import User
+ 
+ 
+ class RegisterSerializer(serializers.Serializer):
+-    business_name = serializers.CharField(max_length=200)
++    business_name = serializers.CharField(max_length=BUSINESS_NAME_MAX_LENGTH)
+     email = serializers.EmailField()
+     password = serializers.CharField(write_only=True)
+-    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
++    full_name = serializers.CharField(max_length=FULL_NAME_MAX_LENGTH, required=False, allow_blank=True)
+ 
+     def validate_email(self, value):
+         value = normalize_email(value)
+@@ -21,7 +26,7 @@ class RegisterSerializer(serializers.Serializer):
+ 
+     def validate_password(self, value):
+         try:
+-            validate_password(value)  # AUTH_PASSWORD_VALIDATORS: довжина, поширені та цифрові паролі
++            django_validate_password(value)  # AUTH_PASSWORD_VALIDATORS: довжина, поширені та цифрові паролі
+         except DjangoValidationError as exc:
+             raise serializers.ValidationError(list(exc.messages))
+         return value
+-- 
+2.43.0
+

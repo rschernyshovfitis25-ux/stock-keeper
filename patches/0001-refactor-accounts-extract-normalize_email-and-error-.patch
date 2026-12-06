@@ -1,0 +1,105 @@
+From c68e9a890c84e953874771a351802bb723a00082 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:42:13 +0200
+Subject: [PATCH 1/4] refactor(accounts): extract normalize_email and error
+ message constant (DRY)
+
+Email normalization was duplicated in UserManager and RegisterSerializer,
+the 'email already registered' message in the serializer and the view.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/constants.py   | 11 +++++++++++
+ src/backend/accounts/models.py      |  4 +++-
+ src/backend/accounts/serializers.py |  5 +++--
+ src/backend/accounts/views.py       |  3 ++-
+ 4 files changed, 19 insertions(+), 4 deletions(-)
+ create mode 100644 src/backend/accounts/constants.py
+
+diff --git a/src/backend/accounts/constants.py b/src/backend/accounts/constants.py
+new file mode 100644
+index 0000000..0bfe20f
+--- /dev/null
++++ b/src/backend/accounts/constants.py
+@@ -0,0 +1,11 @@
++"""Спільні константи та допоміжні функції модуля облікових записів."""
++
++BUSINESS_NAME_MAX_LENGTH = 200
++FULL_NAME_MAX_LENGTH = 150
++
++EMAIL_ALREADY_REGISTERED = "Цей email вже зареєстровано"
++
++
++def normalize_email(email: str) -> str:
++    """Єдине правило нормалізації email: без пробілів по краях, у нижньому регістрі."""
++    return email.strip().lower()
+diff --git a/src/backend/accounts/models.py b/src/backend/accounts/models.py
+index b554b8c..b734d87 100644
+--- a/src/backend/accounts/models.py
++++ b/src/backend/accounts/models.py
+@@ -4,6 +4,8 @@ import uuid
+ from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+ from django.db import models
+ 
++from .constants import normalize_email
++
+ 
+ class Business(models.Model):
+     """Бізнес-акаунт (tenant) – межа ізоляції даних різних клієнтів (NFR-004)."""
+@@ -33,7 +35,7 @@ class UserManager(BaseUserManager):
+     def create_user(self, email, password=None, **extra):
+         if not email:
+             raise ValueError("Email обов'язковий")
+-        email = email.strip().lower()
++        email = normalize_email(email)
+         user = self.model(email=email, **extra)
+         user.set_password(password)
+         user.save(using=self._db)
+diff --git a/src/backend/accounts/serializers.py b/src/backend/accounts/serializers.py
+index b5bbca7..98935a8 100644
+--- a/src/backend/accounts/serializers.py
++++ b/src/backend/accounts/serializers.py
+@@ -3,6 +3,7 @@ from django.contrib.auth.password_validation import validate_password
+ from django.core.exceptions import ValidationError as DjangoValidationError
+ from rest_framework import serializers
+ 
++from .constants import EMAIL_ALREADY_REGISTERED, normalize_email
+ from .models import User
+ 
+ 
+@@ -13,9 +14,9 @@ class RegisterSerializer(serializers.Serializer):
+     full_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+ 
+     def validate_email(self, value):
+-        value = value.strip().lower()
++        value = normalize_email(value)
+         if User.objects.filter(email__iexact=value).exists():
+-            raise serializers.ValidationError("Цей email вже зареєстровано")
++            raise serializers.ValidationError(EMAIL_ALREADY_REGISTERED)
+         return value
+ 
+     def validate_password(self, value):
+diff --git a/src/backend/accounts/views.py b/src/backend/accounts/views.py
+index 8bae21a..1d19f5f 100644
+--- a/src/backend/accounts/views.py
++++ b/src/backend/accounts/views.py
+@@ -4,6 +4,7 @@ from rest_framework.response import Response
+ from rest_framework.throttling import ScopedRateThrottle
+ from rest_framework.views import APIView
+ 
++from .constants import EMAIL_ALREADY_REGISTERED
+ from .serializers import RegisterSerializer
+ from .services import EmailAlreadyRegistered, register_business
+ 
+@@ -21,7 +22,7 @@ class RegisterView(APIView):
+         try:
+             user, tokens = register_business(**serializer.validated_data)
+         except EmailAlreadyRegistered:
+-            return Response({"email": ["Цей email вже зареєстровано"]}, status=status.HTTP_400_BAD_REQUEST)
++            return Response({"email": [EMAIL_ALREADY_REGISTERED]}, status=status.HTTP_400_BAD_REQUEST)
+         return Response(
+             {
+                 "user": {"id": str(user.id), "email": user.email, "role": user.role},
+-- 
+2.43.0
+

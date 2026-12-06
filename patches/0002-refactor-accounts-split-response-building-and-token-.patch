@@ -1,0 +1,91 @@
+From 96efaadd05efaacdd22b22ca6ade0a6d88157445 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 20:42:24 +0200
+Subject: [PATCH 2/4] refactor(accounts): split response building and token
+ issuing out of registration (SRP)
+
+register_business() now only creates the business and its owner;
+the view issues tokens and RegistrationResultSerializer shapes the response.
+RegisterView.post: 15 -> 9 lines.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/backend/accounts/serializers.py | 11 +++++++++++
+ src/backend/accounts/services.py    |  4 ++--
+ src/backend/accounts/views.py       | 16 +++++-----------
+ 3 files changed, 18 insertions(+), 13 deletions(-)
+
+diff --git a/src/backend/accounts/serializers.py b/src/backend/accounts/serializers.py
+index 98935a8..9d7c36d 100644
+--- a/src/backend/accounts/serializers.py
++++ b/src/backend/accounts/serializers.py
+@@ -25,3 +25,14 @@ class RegisterSerializer(serializers.Serializer):
+         except DjangoValidationError as exc:
+             raise serializers.ValidationError(list(exc.messages))
+         return value
++
++
++class RegistrationResultSerializer(serializers.Serializer):
++    """Формат відповіді на успішну реєстрацію (лише представлення даних)."""
++
++    def to_representation(self, user):
++        return {
++            "user": {"id": str(user.id), "email": user.email, "role": user.role},
++            "business": {"id": str(user.business.id), "name": user.business.name},
++            "tokens": self.context["tokens"],
++        }
+diff --git a/src/backend/accounts/services.py b/src/backend/accounts/services.py
+index 5ae3810..018ff0a 100644
+--- a/src/backend/accounts/services.py
++++ b/src/backend/accounts/services.py
+@@ -15,7 +15,7 @@ def issue_tokens(user):
+ 
+ 
+ def register_business(business_name, email, password, full_name=""):
+-    """Атомарно створює бізнес-акаунт і його власника, повертає (user, tokens)."""
++    """Атомарно створює бізнес-акаунт і його власника, повертає власника."""
+     try:
+         with transaction.atomic():
+             business = Business.objects.create(name=business_name, owner_email=email)
+@@ -29,4 +29,4 @@ def register_business(business_name, email, password, full_name=""):
+     except IntegrityError as exc:
+         # перевірка в серіалізаторі не захищає від гонки двох одночасних запитів
+         raise EmailAlreadyRegistered from exc
+-    return user, issue_tokens(user)
++    return user
+diff --git a/src/backend/accounts/views.py b/src/backend/accounts/views.py
+index 1d19f5f..f65fe0c 100644
+--- a/src/backend/accounts/views.py
++++ b/src/backend/accounts/views.py
+@@ -5,8 +5,8 @@ from rest_framework.throttling import ScopedRateThrottle
+ from rest_framework.views import APIView
+ 
+ from .constants import EMAIL_ALREADY_REGISTERED
+-from .serializers import RegisterSerializer
+-from .services import EmailAlreadyRegistered, register_business
++from .serializers import RegisterSerializer, RegistrationResultSerializer
++from .services import EmailAlreadyRegistered, issue_tokens, register_business
+ 
+ 
+ class RegisterView(APIView):
+@@ -20,14 +20,8 @@ class RegisterView(APIView):
+         serializer = RegisterSerializer(data=request.data)
+         serializer.is_valid(raise_exception=True)
+         try:
+-            user, tokens = register_business(**serializer.validated_data)
++            user = register_business(**serializer.validated_data)
+         except EmailAlreadyRegistered:
+             return Response({"email": [EMAIL_ALREADY_REGISTERED]}, status=status.HTTP_400_BAD_REQUEST)
+-        return Response(
+-            {
+-                "user": {"id": str(user.id), "email": user.email, "role": user.role},
+-                "business": {"id": str(user.business.id), "name": user.business.name},
+-                "tokens": tokens,
+-            },
+-            status=status.HTTP_201_CREATED,
+-        )
++        result = RegistrationResultSerializer(user, context={"tokens": issue_tokens(user)})
++        return Response(result.data, status=status.HTTP_201_CREATED)
+-- 
+2.43.0
+
