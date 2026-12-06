@@ -1,0 +1,51 @@
+@startuml
+title StockKeeper – Sequence Diagram: проведення прихідної накладної (US-004)
+skinparam defaultFontName "DejaVu Sans"
+skinparam sequenceMessageAlign center
+autonumber
+
+actor "Менеджер складу" as M
+participant "React UI\n(PWA)" as UI
+participant "ReceiptViewSet\n(DRF API)" as API
+participant "StockService" as SS
+participant "ProductRepository\n(Django ORM)" as PR
+database "PostgreSQL" as DB
+queue "Celery\n(черга задач)" as Q
+
+M -> UI : Натискає «Провести» у накладній
+UI -> API : POST /api/receipts/{id}/post/\n(JWT у заголовку)
+activate API
+API -> API : перевірити JWT та роль MANAGER
+API -> SS : post_receipt(receipt_id, user)
+activate SS
+SS -> DB : BEGIN TRANSACTION
+SS -> PR : get_lines_for_update(receipt_id)
+activate PR
+PR -> DB : SELECT … FOR UPDATE
+DB --> PR : рядки накладної + товари
+PR --> SS : lines
+deactivate PR
+
+alt усі рядки коректні (кількість > 0, статус DRAFT)
+  loop для кожного рядка накладної
+    SS -> PR : increase_quantity(product_id, qty)
+    PR -> DB : UPDATE product SET quantity = quantity + qty
+    SS -> PR : add_movement(product_id, +qty, receipt_id, user)
+    PR -> DB : INSERT INTO stock_movement
+  end
+  SS -> PR : set_status(receipt_id, POSTED)
+  PR -> DB : UPDATE stock_document
+  SS -> DB : COMMIT
+  SS ->> Q : check_min_stock.delay(business_id)
+  SS --> API : ReceiptResult(posted, new_quantities)
+  API --> UI : 200 OK + оновлені залишки
+  UI --> M : «Накладну проведено», нові залишки
+else є помилки валідації (кількість ≤ 0 або вже проведена)
+  SS -> DB : ROLLBACK
+  SS --> API : ValidationError(lines)
+  API --> UI : 400 Bad Request + помилкові рядки
+  UI --> M : Підсвічує помилкові рядки
+end
+deactivate SS
+deactivate API
+@enduml

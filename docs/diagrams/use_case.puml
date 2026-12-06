@@ -1,0 +1,60 @@
+@startuml
+title StockKeeper – Use Case Diagram
+left to right direction
+skinparam packageStyle rectangle
+skinparam defaultFontName "DejaVu Sans"
+skinparam usecase {
+  BackgroundColor #F7FBFF
+  BorderColor #2E75B6
+}
+skinparam actorBorderColor #333333
+
+actor "Власник бізнесу" as Owner
+actor "Менеджер складу" as Manager
+actor "Продавець" as Seller
+actor "Бухгалтер" as Accountant
+actor "Telegram Bot API" as Telegram <<система>>
+
+Owner -down-|> Manager
+Manager -down-|> Seller
+
+rectangle "StockKeeper" {
+  usecase "Зареєструвати бізнес\n(US-001)" as UC1
+  usecase "Запросити працівника\nта призначити роль (US-002)" as UC3
+  usecase "Переглянути дашборд\n(US-011)" as UC12
+  usecase "Вести каталог товарів\n(US-003)" as UC4
+  usecase "Переглянути залишки\n(US-007)" as UC8
+  usecase "Оформити прихід товару\n(US-004)" as UC5
+  usecase "Провести інвентаризацію\n(US-009)" as UC9
+  usecase "Оформити продаж / списання\n(US-005)" as UC6
+  usecase "Знайти товар\nза штрихкодом (US-006)" as UC7
+  usecase "Увійти в систему" as UC2
+  usecase "Сформувати звіт про рух\nтоварів (US-010)" as UC11
+  usecase "Створити картку товару" as UC5a
+  usecase "Оновити залишки\nта історію операцій" as UCS
+  usecase "Надіслати сповіщення\nпро критичний залишок (US-008)" as UC10
+  usecase "Експортувати звіт\nу XLSX / CSV" as UC11a
+}
+
+Owner --> UC1
+Owner --> UC3
+Owner --> UC12
+Manager --> UC4
+Manager --> UC8
+Manager --> UC5
+Manager --> UC9
+Seller --> UC6
+Seller --> UC7
+Seller --> UC2
+Accountant --> UC2
+Accountant --> UC11
+
+UC5 ..> UCS : <<include>>
+UC6 ..> UCS : <<include>>
+UC9 ..> UCS : <<include>>
+UC5a .up.> UC5 : <<extend>>\n[товару немає\nв каталозі]
+UC7 ..> UC6 : <<extend>>\n[сканування камерою]
+UC10 .up.> UCS : <<extend>>\n[залишок < мінімального]
+UC11a .up.> UC11 : <<extend>>
+UC10 --> Telegram
+@enduml

@@ -1,0 +1,121 @@
+@startuml
+title StockKeeper – Class Diagram
+skinparam defaultFontName "DejaVu Sans"
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #F7FBFF
+  BorderColor #2E75B6
+}
+hide empty members
+
+class Business {
+  -id : UUID
+  -name : String
+  -ownerEmail : String
+  -telegramChatId : String [0..1]
+  -createdAt : DateTime
+  +inviteUser(email : String, role : Role) : User
+  +lowStockProducts() : List<Product>
+}
+
+class User {
+  -id : UUID
+  -email : String
+  -passwordHash : String
+  -fullName : String
+  -role : Role
+  -isActive : Boolean
+  +checkPassword(raw : String) : Boolean
+  +hasPermission(action : String) : Boolean
+}
+
+class Product {
+  -id : UUID
+  -name : String
+  -sku : String
+  -barcode : String [0..1]
+  -unit : String
+  -purchasePrice : Decimal
+  -salePrice : Decimal
+  -quantity : Decimal
+  -minQuantity : Decimal
+  -isArchived : Boolean
+  +increase(qty : Decimal) : void
+  +decrease(qty : Decimal) : void
+  +isBelowMinimum() : Boolean
+}
+
+class Supplier {
+  -id : UUID
+  -name : String
+  -edrpou : String [0..1]
+  -phone : String
+  -email : String
+}
+
+abstract class StockDocument {
+  #id : UUID
+  #number : String
+  #date : DateTime
+  #status : DocumentStatus
+  +addLine(product : Product, qty : Decimal, price : Decimal) : DocumentLine
+  +post() : void
+  +cancel() : void
+  #{abstract} applyLine(line : DocumentLine) : void
+}
+
+class ReceiptDocument {
+  -supplierInvoiceNo : String
+  -discrepancyNote : String [0..1]
+  #applyLine(line : DocumentLine) : void
+}
+
+class WriteOffDocument {
+  -reason : WriteOffReason
+  #applyLine(line : DocumentLine) : void
+}
+
+class DocumentLine {
+  -id : UUID
+  -quantity : Decimal
+  -price : Decimal
+  +total() : Decimal
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  SELLER
+  ACCOUNTANT
+}
+
+enum DocumentStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum WriteOffReason {
+  SALE
+  DAMAGE
+  OWN_USE
+  INVENTORY_SHORTAGE
+}
+
+Business "1" *-- "0..*" Product : володіє >
+Business "1" o-- "0..*" Supplier : працює з >
+Business "1" -- "1..*" User : має працівників >
+Business "1" *-- "0..*" StockDocument : веде облік >
+
+StockDocument <|-- ReceiptDocument
+StockDocument <|-- WriteOffDocument
+StockDocument "1" *-- "1..*" DocumentLine : містить >
+DocumentLine "0..*" --> "1" Product : стосується >
+ReceiptDocument "0..*" --> "1" Supplier : від постачальника >
+StockDocument "0..*" --> "1" User : автор >
+
+User ..> Role
+StockDocument ..> DocumentStatus
+WriteOffDocument ..> WriteOffReason
+WriteOffDocument ..> Product : перевіряє залишок
+@enduml
