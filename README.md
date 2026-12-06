@@ -39,3 +39,15 @@ stock-keeper/
 - [BPMN: Поповнення товарного запасу](docs/diagrams/stock_replenishment.bpmn) – вихідний файл (відкривається в Camunda Modeler або на demo.bpmn.io)
 
 ![BPMN: Поповнення товарного запасу](docs/diagrams/stock_replenishment.png)
+
+## Architecture
+
+UML-діаграми створено в PlantUML (вихідний текст `.puml` + зображення `.png`/`.svg`):
+
+- [Use Case Diagram](docs/diagrams/use_case.puml) – актори та варіанти використання
+- [Class Diagram](docs/diagrams/class.puml) – доменна модель (Business, User, Product, Supplier, StockDocument …)
+- [Sequence Diagram: проведення прихідної накладної](docs/diagrams/sequence_receipt.puml)
+
+![Use Case](docs/diagrams/use_case.png)
+![Class](docs/diagrams/class.png)
+![Sequence](docs/diagrams/sequence_receipt.png)
