@@ -4,12 +4,14 @@ import uuid
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 
+from .constants import BUSINESS_NAME_MAX_LENGTH, FULL_NAME_MAX_LENGTH, normalize_email
+
 
 class Business(models.Model):
     """Бізнес-акаунт (tenant) – межа ізоляції даних різних клієнтів (NFR-004)."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField("назва", max_length=200)
+    name = models.CharField("назва", max_length=BUSINESS_NAME_MAX_LENGTH)
     owner_email = models.EmailField("email власника")
     telegram_chat_id = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -33,7 +35,7 @@ class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra):
         if not email:
             raise ValueError("Email обов'язковий")
-        email = email.strip().lower()
+        email = normalize_email(email)
         user = self.model(email=email, **extra)
         user.set_password(password)
         user.save(using=self._db)
@@ -50,7 +52,7 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     email = models.EmailField("email", unique=True)
-    full_name = models.CharField("ПІБ", max_length=150, blank=True)
+    full_name = models.CharField("ПІБ", max_length=FULL_NAME_MAX_LENGTH, blank=True)
     business = models.ForeignKey(Business, on_delete=models.CASCADE, related_name="users", null=True, blank=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.SELLER)
     is_active = models.BooleanField(default=True)

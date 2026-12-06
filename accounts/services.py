@@ -15,7 +15,7 @@ def issue_tokens(user):
 
 
 def register_business(business_name, email, password, full_name=""):
-    """Атомарно створює бізнес-акаунт і його власника, повертає (user, tokens)."""
+    """Атомарно створює бізнес-акаунт і його власника, повертає власника."""
     try:
         with transaction.atomic():
             business = Business.objects.create(name=business_name, owner_email=email)
@@ -29,4 +29,4 @@ def register_business(business_name, email, password, full_name=""):
     except IntegrityError as exc:
         # перевірка в серіалізаторі не захищає від гонки двох одночасних запитів
         raise EmailAlreadyRegistered from exc
-    return user, issue_tokens(user)
+    return user
