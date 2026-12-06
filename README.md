@@ -33,3 +33,9 @@ stock-keeper/
 - **Інтеграції:** Telegram Bot API, SMTP (email), експорт XLSX через openpyxl
 - **Інфраструктура:** Docker, GitHub Actions (CI), хостинг Render / Railway (free tier)
 - **Інструменти:** Git, GitHub (Issues, Projects), VS Code + GitHub Copilot, Figma
+
+## Моделі процесів
+
+- [BPMN: Поповнення товарного запасу](docs/diagrams/stock_replenishment.bpmn) – вихідний файл (відкривається в Camunda Modeler або на demo.bpmn.io)
+
+![BPMN: Поповнення товарного запасу](docs/diagrams/stock_replenishment.png)
