@@ -1,0 +1,118 @@
+From ad5610b3827995e2a134517ef9166e97932f6165 Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 21:38:22 +0200
+Subject: [PATCH 1/3] ci: add GitHub Actions CI workflow for automated testing
+
+Runs Django checks and pytest with coverage (fail under 60%) on Python 3.12
+and 3.13 for pushes to main/develop and PRs to main; uploads JUnit and
+coverage reports as artifacts.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .github/workflows/ci.yml | 84 ++++++++++++++++++++++++++++++++++++++++
+ .gitignore               |  1 +
+ 2 files changed, 85 insertions(+)
+ create mode 100644 .github/workflows/ci.yml
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+new file mode 100644
+index 0000000..90613c2
+--- /dev/null
++++ b/.github/workflows/ci.yml
+@@ -0,0 +1,84 @@
++# CI – автоматичне тестування backend StockKeeper (Django + pytest)
++name: CI – Автоматичне тестування
++
++# Коли запускати: push у main/develop і кожен PR до main
++on:
++  push:
++    branches: [main, develop]
++  pull_request:
++    branches: [main]
++
++# Мінімальні права токена GITHUB_TOKEN – лише читання коду
++permissions:
++  contents: read
++
++# Скасовувати попередній запуск для тієї самої гілки, якщо прийшов новий push
++concurrency:
++  group: ci-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  test:
++    name: Run Tests (Python ${{ matrix.python-version }})
++    runs-on: ubuntu-latest
++    timeout-minutes: 10
++
++    strategy:
++      fail-fast: false
++      matrix:
++        python-version: ["3.12", "3.13"]
++
++    # Усі команди run виконуються з каталогу backend
++    defaults:
++      run:
++        working-directory: src/backend
++
++    env:
++      DJANGO_DEBUG: "1"   # тести використовують SQLite; продакшн-ключ не потрібен
++
++    steps:
++      # Крок 1: клонуємо репозиторій у runner
++      - name: Checkout repository
++        uses: actions/checkout@v4
++
++      # Крок 2: встановлюємо Python з кешуванням pip за requirements-файлами
++      - name: Setup Python
++        uses: actions/setup-python@v5
++        with:
++          python-version: ${{ matrix.python-version }}
++          cache: pip
++          cache-dependency-path: |
++            src/backend/requirements.txt
++            src/backend/requirements-dev.txt
++
++      # Крок 3: встановлюємо залежності (Django, DRF, pytest, pytest-cov …)
++      - name: Install dependencies
++        run: |
++          python -m pip install --upgrade pip
++          pip install -r requirements-dev.txt
++
++      # Крок 4: перевірка конфігурації Django і відсутності незгенерованих міграцій
++      - name: Django checks
++        run: |
++          python manage.py check
++          python manage.py makemigrations --check --dry-run
++
++      # Крок 5: тести з покриттям; при падінні тесту pytest повертає exit code ≠ 0 і job стає червоним
++      - name: Run unit tests
++        run: >
++          python -m pytest -v
++          --junitxml=test-results/junit.xml
++          --cov=accounts --cov=config
++          --cov-report=term
++          --cov-report=xml:test-results/coverage.xml
++          --cov-report=html:test-results/htmlcov
++          --cov-fail-under=60
++
++      # Крок 6: зберігаємо звіти навіть якщо тести впали (if: always())
++      - name: Upload test results
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: test-results-py${{ matrix.python-version }}
++          path: src/backend/test-results/
++          retention-days: 7
+diff --git a/.gitignore b/.gitignore
+index 1e17105..daa4c06 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -25,3 +25,4 @@ npm-debug.log*
+ .DS_Store
+ Thumbs.db
+ ~$*.docx
++test-results/
+-- 
+2.43.0
+
