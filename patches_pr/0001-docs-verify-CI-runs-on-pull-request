@@ -1,0 +1,39 @@
+From 6cdb185dc0494b54f36000c56779877915b2679b Mon Sep 17 00:00:00 2001
+From: Roman Chernyshov <romancernisov1@gmail.com>
+Date: Sun, 6 Dec 2026 21:38:29 +0200
+Subject: [PATCH] docs: verify CI runs on pull request
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Adds a 'Запуск тестів' section to README.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ README.md | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/README.md b/README.md
+index 21d3811..6db4e05 100644
+--- a/README.md
++++ b/README.md
+@@ -28,6 +28,16 @@ stock-keeper/
+ └── src/                   – вихідний код (backend – Django, frontend – React)
+ ```
+ 
++## Запуск тестів
++
++```bash
++cd src/backend
++pip install -r requirements-dev.txt
++python -m pytest
++```
++
++Тести автоматично запускаються в GitHub Actions при кожному push у `main` і кожному Pull Request.
++
+ ## Стек
+ - **Backend:** Python 3.12, Django 5 + Django REST Framework
+ - **Frontend:** React 18 + TypeScript, Vite, PWA; бібліотека ZXing для сканування штрихкодів
+-- 
+2.43.0
+
