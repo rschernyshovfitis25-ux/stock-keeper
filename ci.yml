@@ -1,0 +1,84 @@
+# CI – автоматичне тестування backend StockKeeper (Django + pytest)
+name: CI – Автоматичне тестування
+
+# Коли запускати: push у main/develop і кожен PR до main
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+# Мінімальні права токена GITHUB_TOKEN – лише читання коду
+permissions:
+  contents: read
+
+# Скасовувати попередній запуск для тієї самої гілки, якщо прийшов новий push
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    # Усі команди run виконуються з каталогу backend
+    defaults:
+      run:
+        working-directory: src/backend
+
+    env:
+      DJANGO_DEBUG: "1"   # тести використовують SQLite; продакшн-ключ не потрібен
+
+    steps:
+      # Крок 1: клонуємо репозиторій у runner
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Крок 2: встановлюємо Python з кешуванням pip за requirements-файлами
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            src/backend/requirements.txt
+            src/backend/requirements-dev.txt
+
+      # Крок 3: встановлюємо залежності (Django, DRF, pytest, pytest-cov …)
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      # Крок 4: перевірка конфігурації Django і відсутності незгенерованих міграцій
+      - name: Django checks
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+
+      # Крок 5: тести з покриттям; при падінні тесту pytest повертає exit code ≠ 0 і job стає червоним
+      - name: Run unit tests
+        run: >
+          python -m pytest -v
+          --junitxml=test-results/junit.xml
+          --cov=accounts --cov=config
+          --cov-report=term
+          --cov-report=xml:test-results/coverage.xml
+          --cov-report=html:test-results/htmlcov
+          --cov-fail-under=60
+
+      # Крок 6: зберігаємо звіти навіть якщо тести впали (if: always())
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-py${{ matrix.python-version }}
+          path: src/backend/test-results/
+          retention-days: 7
